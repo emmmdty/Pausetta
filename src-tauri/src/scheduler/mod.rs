@@ -1,3 +1,4 @@
+pub mod focus;
 pub mod idle;
 pub mod service;
 

@@ -10,8 +10,9 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
+use crate::locale::Locale;
 use crate::settings::model::CategoryKey;
-use crate::window_script::{initialization_script, options_global};
+use crate::window_script::{initialization_script, locale_global, options_global};
 
 const REMINDER_WINDOW_LABEL_PREFIX: &str = "reminder-";
 // Larger than the 352px toast card so its glow and shadow fit inside the transparent window.
@@ -178,14 +179,16 @@ fn build_window(
     } else {
         "bottom"
     };
+    let locale = *app.state::<Locale>();
     let initialization_script = initialization_script(&[
         ("__PAUSETTA_REMINDER_CATEGORY__", json!(category.as_str())),
         ("__PAUSETTA_REMINDER_ANCHOR__", json!(anchor)),
+        locale_global(*app.state::<Locale>()),
         options_global(),
     ]);
 
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
-        .title("Pausetta reminder")
+        .title(locale.text("Pausetta reminder", "Pausetta 提醒"))
         .inner_size(WINDOW_WIDTH, WINDOW_HEIGHT)
         .decorations(false)
         .transparent(true)

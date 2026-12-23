@@ -4,7 +4,8 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 
-use crate::window_script::{initialization_script, options_global};
+use crate::locale::Locale;
+use crate::window_script::{initialization_script, locale_global, options_global};
 
 pub const SETTINGS_WINDOW_LABEL: &str = "settings";
 // The frontend listens for this by name in src/App.vue; change both together.
@@ -16,6 +17,7 @@ const SHOW_SCREEN_EVENT: &str = "show-screen";
 enum Screen {
     Settings,
     About,
+    Records,
 }
 
 const WINDOW_WIDTH: f64 = 460.0;
@@ -32,6 +34,10 @@ pub fn show_about(app: &AppHandle) -> tauri::Result<()> {
     show_screen(app, Screen::About)
 }
 
+pub fn show_records(app: &AppHandle) -> tauri::Result<()> {
+    show_screen(app, Screen::Records)
+}
+
 /// Opens the window on a given screen, creating it on first use.
 ///
 /// An existing window is told which screen to show with an event; a brand new one is told
@@ -45,8 +51,11 @@ fn show_screen(app: &AppHandle, screen: Screen) -> tauri::Result<()> {
         return app.emit_to(SETTINGS_WINDOW_LABEL, SHOW_SCREEN_EVENT, screen);
     }
 
-    let initialization_script =
-        initialization_script(&[("__PAUSETTA_SCREEN__", json!(screen)), options_global()]);
+    let initialization_script = initialization_script(&[
+        ("__PAUSETTA_SCREEN__", json!(screen)),
+        locale_global(*app.state::<Locale>()),
+        options_global(),
+    ]);
     let window = WebviewWindowBuilder::new(
         app,
         SETTINGS_WINDOW_LABEL,
@@ -93,5 +102,6 @@ mod tests {
     fn screens_serialize_to_the_names_the_frontend_compares_against() {
         assert_eq!(json!(Screen::Settings), json!("settings"));
         assert_eq!(json!(Screen::About), json!("about"));
+        assert_eq!(json!(Screen::Records), json!("records"));
     }
 }

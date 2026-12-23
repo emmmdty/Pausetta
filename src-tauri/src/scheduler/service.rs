@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, Local, TimeDelta, Utc};
 
+use super::focus::FocusDetector;
 use super::idle::IdleDetector;
 use crate::settings::model::{CategoryKey, Settings};
 
@@ -41,22 +42,29 @@ struct SchedulerState {
 
 /// Owns *when* each reminder fires. Timestamps, never countdowns: comparing `now` against
 /// a stored instant is what makes sleep, wake, and long uptime correct for free.
-pub struct SchedulerService<D: IdleDetector> {
+pub struct SchedulerService<D: IdleDetector, F: FocusDetector> {
     idle_detector: D,
+    focus_detector: F,
     state: Mutex<SchedulerState>,
 }
 
-impl<D: IdleDetector> SchedulerService<D> {
-    pub fn new(idle_detector: D) -> Self {
+impl<D: IdleDetector, F: FocusDetector> SchedulerService<D, F> {
+    pub fn new(idle_detector: D, focus_detector: F) -> Self {
         Self {
             idle_detector,
+            focus_detector,
             state: Mutex::new(SchedulerState::default()),
         }
     }
 
     /// The category to show right now, if any.
     pub fn tick(&self, settings: &Settings) -> Option<CategoryKey> {
-        self.tick_at(Utc::now(), settings, self.idle_detector.idle_duration())
+        self.tick_at(
+            Utc::now(),
+            settings,
+            self.idle_detector.idle_duration(),
+            self.focus_detector.is_busy(),
+        )
     }
 
     /// Pushes one category back by [`SNOOZE_MINUTES`]; its normal interval resumes after.
@@ -91,6 +99,7 @@ impl<D: IdleDetector> SchedulerService<D> {
         now: DateTime<Utc>,
         settings: &Settings,
         idle: Duration,
+        busy: bool,
     ) -> Option<CategoryKey> {
         let mut state = self.lock();
 
@@ -116,7 +125,8 @@ impl<D: IdleDetector> SchedulerService<D> {
         // suppressed reminder waits for its next cycle and never re-nags on return.
         let is_suppressed = settings.pause.is_some()
             || is_idle(settings, idle.max(time_since_last_tick))
-            || is_within_quiet_hours(settings, now);
+            || is_within_quiet_hours(settings, now)
+            || is_interrupting(settings, busy);
 
         let mut due = None;
         for key in CategoryKey::ALL {
@@ -168,6 +178,12 @@ fn is_idle(settings: &Settings, idle: Duration) -> bool {
     settings.idle_pause.enabled && idle.as_secs() >= u64::from(settings.idle_pause.minutes) * 60
 }
 
+/// Full-screen apps, presentations, and calls count as suppressing only while the user
+/// keeps the "avoid interruptions" toggle on.
+fn is_interrupting(settings: &Settings, busy: bool) -> bool {
+    settings.avoid_interruptions && busy
+}
+
 /// Quiet hours are local wall-clock times and usually wrap past midnight (22:00 to 08:00).
 fn is_within_quiet_hours(settings: &Settings, now: DateTime<Utc>) -> bool {
     let quiet_hours = &settings.quiet_hours;
@@ -204,10 +220,18 @@ mod tests {
         }
     }
 
-    type TestScheduler = SchedulerService<NeverIdle>;
+    struct NeverBusy;
+
+    impl FocusDetector for NeverBusy {
+        fn is_busy(&self) -> bool {
+            false
+        }
+    }
+
+    type TestScheduler = SchedulerService<NeverIdle, NeverBusy>;
 
     fn scheduler() -> TestScheduler {
-        SchedulerService::new(NeverIdle)
+        SchedulerService::new(NeverIdle, NeverBusy)
     }
 
     /// Only eye care on, every 20 minutes, with nothing else able to suppress it.
@@ -225,7 +249,10 @@ mod tests {
     /// date, so no test depends on the real clock or on a daylight-saving change.
     fn start(scheduler: &TestScheduler, settings: &Settings) -> DateTime<Utc> {
         let start = Utc.with_ymd_and_hms(2026, 1, 15, 12, 0, 0).unwrap();
-        assert_eq!(scheduler.tick_at(start, settings, Duration::ZERO), None);
+        assert_eq!(
+            scheduler.tick_at(start, settings, Duration::ZERO, false),
+            None
+        );
         start
     }
 
@@ -239,10 +266,21 @@ mod tests {
         minutes: i64,
         idle: Duration,
     ) -> Vec<(i64, CategoryKey)> {
+        run_while(scheduler, settings, from, minutes, idle, false)
+    }
+
+    fn run_while(
+        scheduler: &TestScheduler,
+        settings: &Settings,
+        from: DateTime<Utc>,
+        minutes: i64,
+        idle: Duration,
+        busy: bool,
+    ) -> Vec<(i64, CategoryKey)> {
         let mut fired = Vec::new();
         for second in 1..=(minutes * 60) {
             let now = from + TimeDelta::seconds(second);
-            if let Some(category) = scheduler.tick_at(now, settings, idle) {
+            if let Some(category) = scheduler.tick_at(now, settings, idle, busy) {
                 fired.push((second / 60, category));
             }
         }
@@ -289,7 +327,10 @@ mod tests {
 
         // A four-hour sleep: twelve eye-care cycles came and went in one tick.
         let wake = start + TimeDelta::hours(4);
-        assert_eq!(scheduler.tick_at(wake, &settings, Duration::ZERO), None);
+        assert_eq!(
+            scheduler.tick_at(wake, &settings, Duration::ZERO, false),
+            None
+        );
 
         // The interval restarts from the wake instead of firing a backlog.
         assert_eq!(
@@ -322,7 +363,11 @@ mod tests {
 
         let fired: Vec<i64> = (1..=90)
             .map(|step| start + TimeDelta::seconds(step * 30))
-            .filter(|&now| scheduler.tick_at(now, &settings, Duration::ZERO).is_some())
+            .filter(|&now| {
+                scheduler
+                    .tick_at(now, &settings, Duration::ZERO, false)
+                    .is_some()
+            })
             .map(|now| (now - start).num_minutes())
             .collect();
 
@@ -340,7 +385,10 @@ mod tests {
 
         // Asleep from minute 5 to minute 15; eye care was due at minute 20.
         let wake = start + TimeDelta::minutes(15);
-        assert_eq!(scheduler.tick_at(wake, &settings, Duration::ZERO), None);
+        assert_eq!(
+            scheduler.tick_at(wake, &settings, Duration::ZERO, false),
+            None
+        );
 
         assert_eq!(
             run_awake(&scheduler, &settings, wake, 21),
@@ -389,8 +437,42 @@ mod tests {
         settings.quiet_hours.end = time_of_day(23, 30);
 
         let midday = at_local_hour(12);
-        assert_eq!(scheduler.tick_at(midday, &settings, Duration::ZERO), None);
+        assert_eq!(
+            scheduler.tick_at(midday, &settings, Duration::ZERO, false),
+            None
+        );
         assert!(run_awake(&scheduler, &settings, midday, 25).is_empty());
+    }
+
+    #[test]
+    fn a_fullscreen_app_or_call_suppresses_and_restarts_the_interval() {
+        let scheduler = scheduler();
+        let settings = eye_only();
+        let start = start(&scheduler, &settings);
+
+        // Busy from minute 1 to minute 25: the 20-minute eye-care reminder never shows.
+        let busy_from = start + TimeDelta::minutes(1);
+        assert!(run_while(&scheduler, &settings, busy_from, 24, Duration::ZERO, true).is_empty());
+
+        // Free again at minute 25: a full interval from there, not a reminder at the door.
+        let free_at = start + TimeDelta::minutes(25);
+        assert_eq!(
+            run_awake(&scheduler, &settings, free_at, 21),
+            vec![(20, CategoryKey::Eye)]
+        );
+    }
+
+    #[test]
+    fn busy_is_ignored_when_avoid_interruptions_is_off() {
+        let scheduler = scheduler();
+        let mut settings = eye_only();
+        settings.avoid_interruptions = false;
+        let start = start(&scheduler, &settings);
+
+        assert_eq!(
+            run_while(&scheduler, &settings, start, 21, Duration::ZERO, true),
+            vec![(20, CategoryKey::Eye)]
+        );
     }
 
     #[test]

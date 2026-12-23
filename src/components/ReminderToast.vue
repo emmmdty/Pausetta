@@ -5,9 +5,11 @@ import AppMark from "./AppMark.vue";
 import CategoryIcon from "./CategoryIcon.vue";
 import UiIcon from "./UiIcon.vue";
 import { CATEGORY_BY_KEY, SNOOZE_MINUTES } from "../constants/categories.js";
+import { useI18n } from "../i18n/index.js";
 import { useSettingsStore } from "../stores/settings.js";
 
 const store = useSettingsStore();
+const { t } = useI18n();
 // A toast shows one reminder for its whole life: Rust opens a new window for the next one.
 const categoryKey = window.__PAUSETTA_REMINDER_CATEGORY__;
 // Set by Rust in reminder_window.rs, from the same platform check that positions the window.
@@ -75,6 +77,15 @@ function snooze() {
     console.error("[pausetta] could not snooze reminder", error),
   );
 }
+
+// The primary action both counts the activity (one glass of water, one eye-care break…)
+// and closes the toast. The × and the auto-dismiss only close it, so a reminder that was
+// ignored is never recorded as done.
+function complete() {
+  invoke("complete_reminder", { category: categoryKey }).catch((error) =>
+    console.error("[pausetta] could not complete reminder", error),
+  );
+}
 </script>
 
 <template>
@@ -101,12 +112,12 @@ function snooze() {
           <span
             v-if="intervalMinutes"
             class="toast__chip"
-          >Every {{ intervalMinutes }} min</span>
+          >{{ t("toast.everyMinutes", { minutes: intervalMinutes }) }}</span>
           <span class="toast__spacer" />
           <button
             type="button"
             class="toast__close"
-            aria-label="Close reminder"
+            :aria-label="t('toast.close')"
             @click="dismiss"
           >
             <UiIcon
@@ -144,7 +155,7 @@ function snooze() {
               <button
                 type="button"
                 class="toast__primary"
-                @click="dismiss"
+                @click="complete"
               >
                 {{ category.toast.action }}
               </button>
@@ -153,7 +164,7 @@ function snooze() {
                 class="toast__ghost"
                 @click="snooze"
               >
-                Snooze {{ SNOOZE_MINUTES }} min
+                {{ t("toast.snooze", { minutes: SNOOZE_MINUTES }) }}
               </button>
             </div>
           </div>

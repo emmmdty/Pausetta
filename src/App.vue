@@ -7,12 +7,15 @@ import UiIcon from "./components/UiIcon.vue";
 import SaveErrorBanner from "./components/SaveErrorBanner.vue";
 import AboutView from "./views/AboutView.vue";
 import OnboardingView from "./views/OnboardingView.vue";
+import RecordsView from "./views/RecordsView.vue";
 import SettingsView from "./views/SettingsView.vue";
+import { useI18n } from "./i18n/index.js";
 import { useSettingsStore } from "./stores/settings.js";
 
 const AUTHOR_URL = "https://masih.dev";
 
 const store = useSettingsStore();
+const { t } = useI18n();
 // Rust injects the screen when it creates this window (see settings_window.rs); an
 // already-open window is told which screen to show with an event instead.
 const screen = ref(window.__PAUSETTA_SCREEN__ ?? "settings");
@@ -88,7 +91,7 @@ function openAuthorSite() {
         <button
           type="button"
           class="icon-button"
-          aria-label="About"
+          :aria-label="t('app.about')"
           @click="screen = 'about'"
         >
           <UiIcon
@@ -108,18 +111,19 @@ function openAuthorSite() {
           name="chevron-left"
           :stroke-width="2.2"
         />
-        Back
+        {{ t("app.back") }}
       </button>
     </header>
 
     <main>
       <AboutView v-if="screen === 'about'" />
+      <RecordsView v-else-if="screen === 'records'" />
       <p
         v-else-if="loadError"
         class="load-error"
         role="alert"
       >
-        Couldn't load settings: {{ loadError }}
+        {{ t("app.loadError", { error: loadError }) }}
       </p>
       <template v-else-if="store.settings">
         <SaveErrorBanner />
@@ -128,7 +132,7 @@ function openAuthorSite() {
     </main>
 
     <footer class="app-footer">
-      <span>Built by</span>
+      <span>{{ t("app.footerBuiltBy") }}</span>
       <!-- href keeps link semantics; the webview itself must not navigate, so Rust opens it. -->
       <a
         :href="AUTHOR_URL"

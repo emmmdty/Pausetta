@@ -1,7 +1,9 @@
 <script setup>
+import { useI18n } from "../i18n/index.js";
 import { useSettingsStore } from "../stores/settings.js";
 
 const store = useSettingsStore();
+const { t } = useI18n();
 </script>
 
 <template>
@@ -10,13 +12,13 @@ const store = useSettingsStore();
     class="save-error"
     role="alert"
   >
-    <span>Couldn't save your change: {{ store.saveError }}</span>
+    <span>{{ t("common.saveError", { error: store.saveError }) }}</span>
     <button
       type="button"
       class="save-error__dismiss"
       @click="store.dismissSaveError"
     >
-      Dismiss
+      {{ t("common.dismiss") }}
     </button>
   </div>
 </template>

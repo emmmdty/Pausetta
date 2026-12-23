@@ -1,5 +1,6 @@
 use serde_json::{json, Value};
 
+use crate::locale::Locale;
 use crate::scheduler::service::SNOOZE_MINUTES;
 use crate::settings::model::{IDLE_OPTIONS_MINUTES, INTERVAL_OPTIONS_MINUTES};
 
@@ -25,9 +26,26 @@ pub fn options_global() -> (&'static str, Value) {
     )
 }
 
+/// The UI language Rust detected from the OS, so the tray and the webview agree.
+pub fn locale_global(locale: Locale) -> (&'static str, Value) {
+    ("__PAUSETTA_LOCALE__", json!(locale.tag()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locale_carries_the_frontend_tag() {
+        assert_eq!(
+            locale_global(Locale::ZhCn),
+            ("__PAUSETTA_LOCALE__", json!("zh-CN"))
+        );
+        assert_eq!(
+            locale_global(Locale::En),
+            ("__PAUSETTA_LOCALE__", json!("en"))
+        );
+    }
 
     #[test]
     fn values_are_escaped_as_json_literals() {

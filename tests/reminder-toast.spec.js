@@ -68,12 +68,22 @@ describe("ReminderToast", () => {
     expect(toast.find(".toast-stage").classes()).toContain("is-top");
   });
 
-  it("asks Rust to close the window on the primary action", async () => {
+  it("asks Rust to log the activity and close the window on the primary action", async () => {
     const { toast } = await mountToast();
 
     await toast.find(".toast__primary").trigger("click");
 
-    expect(invoke).toHaveBeenCalledWith("close_reminder");
+    expect(invoke).toHaveBeenCalledWith("complete_reminder", { category: "eye" });
+  });
+
+  it("logs a glass when the hydration reminder's main action is clicked", async () => {
+    window.__PAUSETTA_REMINDER_CATEGORY__ = "hydration";
+    const { toast } = await mountToast();
+
+    expect(toast.find(".toast__primary").text()).toBe("Drank a glass");
+    await toast.find(".toast__primary").trigger("click");
+
+    expect(invoke).toHaveBeenCalledWith("complete_reminder", { category: "hydration" });
   });
 
   it("asks Rust to close the window on the close button", async () => {
@@ -92,7 +102,7 @@ describe("ReminderToast", () => {
     expect(invoke).toHaveBeenCalledWith("snooze_reminder", { category: "eye" });
   });
 
-  it("logs, rather than throws, when Rust rejects a close or a snooze", async () => {
+  it("logs, rather than throws, when Rust rejects a completion or a snooze", async () => {
     const { toast } = await mountToast();
     invoke.mockRejectedValue(new Error("window gone"));
 

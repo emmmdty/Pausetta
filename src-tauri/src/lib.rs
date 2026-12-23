@@ -1,5 +1,7 @@
 mod autostart;
 mod commands;
+mod locale;
+mod records;
 mod reminder_window;
 mod scheduler;
 mod settings;
@@ -14,7 +16,11 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 use autostart::SystemLoginItem;
 use commands::AppSettingsService;
+use locale::Locale;
+use records::repository::SqliteRecordsRepository;
+use records::service::RecordsService;
 use reminder_window::ToastStack;
+use scheduler::focus::SystemFocusDetector;
 use scheduler::idle::SystemIdleDetector;
 use scheduler::service::SchedulerService;
 use settings::repository::SqliteSettingsRepository;
@@ -54,9 +60,11 @@ pub fn run() {
                     .app_log_dir()
                     .map(|dir| dir.display().to_string())
                     .unwrap_or_default();
+                let locale = Locale::from_system();
                 app.dialog()
-                    .message(format!(
-                        "Pausetta could not start: {error}\n\nDetails are in {log_dir}"
+                    .message(locale.text(
+                        &format!("Pausetta could not start: {error}\n\nDetails are in {log_dir}"),
+                        &format!("Pausetta 无法启动：{error}\n\n详情见 {log_dir}"),
                     ))
                     .title("Pausetta")
                     .kind(MessageDialogKind::Error)
@@ -69,7 +77,10 @@ pub fn run() {
             commands::update_settings,
             commands::pause_reminders,
             commands::resume_reminders,
+            commands::get_records,
+            commands::log_water,
             commands::close_reminder,
+            commands::complete_reminder,
             commands::set_toast_card_bounds,
             commands::snooze_reminder,
         ])
@@ -92,11 +103,22 @@ fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(target_os = "macos")]
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+    // Managed first: the tray menu, window titles and injected webview locale all read it.
+    app.manage(Locale::from_system());
+
     let data_dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&data_dir)?;
-    let repository = SqliteSettingsRepository::open(&data_dir.join("pausetta.db"))?;
+    // Settings and the activity log share one SQLite file; each repository keeps its own
+    // connection and busy timeout, so neither can lock the other out.
+    let database_path = data_dir.join("pausetta.db");
+    let repository = SqliteSettingsRepository::open(&database_path)?;
     app.manage(SettingsService::new(repository)?);
-    app.manage(SchedulerService::new(SystemIdleDetector));
+    let records_repository = SqliteRecordsRepository::open(&database_path)?;
+    app.manage(RecordsService::new(records_repository));
+    app.manage(SchedulerService::new(
+        SystemIdleDetector,
+        SystemFocusDetector,
+    ));
     app.manage(ToastStack::default());
 
     let handle = app.handle();

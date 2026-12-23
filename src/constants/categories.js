@@ -1,4 +1,5 @@
 import { EYE_COUNTDOWN_SECONDS } from "./eye.js";
+import { locale, t } from "../i18n/index.js";
 import EyeCue from "../components/categories/EyeCue.vue";
 import EyeIcon from "../components/categories/EyeIcon.vue";
 import HydrationCue from "../components/categories/HydrationCue.vue";
@@ -8,57 +9,98 @@ import MovementIcon from "../components/categories/MovementIcon.vue";
 import PostureCue from "../components/categories/PostureCue.vue";
 import PostureIcon from "../components/categories/PostureIcon.vue";
 
-// A new category is one entry here, plus its icon and cue components and an onboarding slide.
+// A new category is one entry here, plus its icon and cue components, an onboarding slide
+// and its copy in every dictionary under src/i18n.
+// The text fields are getters so they follow the active locale without rebuilding the list.
 export const CATEGORIES = [
   {
     key: "eye",
     icon: EyeIcon,
-    label: "Eye care",
-    description: "20-20-20 rule — look 20 feet away for 20 seconds.",
+    get label() {
+      return t("categories.eye.label");
+    },
+    get description() {
+      return t("categories.eye.description");
+    },
     toast: {
-      body: "Look 20 feet away for 20 seconds.",
-      cue: "Blink slowly and let your eyes soften while it runs",
+      get body() {
+        return t("categories.eye.toast.body");
+      },
+      get cue() {
+        return t("categories.eye.toast.cue");
+      },
       cueVisual: EyeCue,
       // Outlasts the cue ring's countdown.
       autoDismissMs: (EYE_COUNTDOWN_SECONDS + 2) * 1000,
-      action: "Done",
+      get action() {
+        return t("categories.eye.toast.action");
+      },
     },
   },
   {
     key: "posture",
     icon: PostureIcon,
-    label: "Posture check",
-    description: "A quick nudge to notice your position and shift it.",
+    get label() {
+      return t("categories.posture.label");
+    },
+    get description() {
+      return t("categories.posture.description");
+    },
     toast: {
-      body: "Notice your position and shift it.",
-      // ANSI/HFES 100 puts the monitor slightly below eye level, not at it.
-      cue: "Ears over shoulders, shoulders relaxed, screen just below eye level",
+      get body() {
+        return t("categories.posture.toast.body");
+      },
+      get cue() {
+        return t("categories.posture.toast.cue");
+      },
       cueVisual: PostureCue,
-      action: "Posture reset",
+      get action() {
+        return t("categories.posture.toast.action");
+      },
     },
   },
   {
     key: "movement",
     icon: MovementIcon,
-    label: "Movement break",
-    description: "Stand up and move for a minute or two.",
+    get label() {
+      return t("categories.movement.label");
+    },
+    get description() {
+      return t("categories.movement.description");
+    },
     toast: {
-      body: "Stand up and move for a minute or two.",
-      cue: "90 seconds on your feet — walk, roll your shoulders, stretch",
+      get body() {
+        return t("categories.movement.toast.body");
+      },
+      get cue() {
+        return t("categories.movement.toast.cue");
+      },
       cueVisual: MovementCue,
-      action: "I'm up",
+      get action() {
+        return t("categories.movement.toast.action");
+      },
     },
   },
   {
     key: "hydration",
     icon: HydrationIcon,
-    label: "Hydration",
-    description: "A reminder to drink some water.",
+    get label() {
+      return t("categories.hydration.label");
+    },
+    get description() {
+      return t("categories.hydration.description");
+    },
     toast: {
-      body: "Time to drink some water.",
-      cue: "One glass, about 250 ml",
+      get body() {
+        return t("categories.hydration.toast.body");
+      },
+      get cue() {
+        return t("categories.hydration.toast.cue");
+      },
       cueVisual: HydrationCue,
-      action: "Done",
+      get action() {
+        return t("categories.hydration.toast.action");
+      },
     },
   },
 ];
@@ -68,7 +110,7 @@ export const CATEGORY_BY_KEY = Object.fromEntries(
 );
 
 const minuteOptions = (minutesList) =>
-  minutesList.map((minutes) => ({ value: minutes, label: `${minutes} min` }));
+  minutesList.map((minutes) => ({ value: minutes, label: t("options.minutes", { minutes }) }));
 
 // Rust owns these numbers and injects them into every window it creates (window_script.rs),
 // so the frontend can't offer a value `Settings::validate` rejects.
@@ -83,12 +125,19 @@ function formatTwelveHour(hour, minute) {
   return `${displayHour}:${minute} ${period}`;
 }
 
-// Stored as "HH:MM" (24h), shown as "10:00 PM".
+// Stored as "HH:MM" (24h). English reads 12-hour ("10:00 PM"); Chinese reads 24-hour ("22:00").
+function formatTimeOfDay(hour, minute) {
+  if (locale.value === "zh-CN") {
+    return `${String(hour).padStart(2, "0")}:${minute}`;
+  }
+  return formatTwelveHour(hour, minute);
+}
+
 export const HALF_HOUR_TIME_OPTIONS = Array.from({ length: 48 }, (_, index) => {
   const hour = Math.floor(index / 2);
   const minute = index % 2 === 0 ? "00" : "30";
   return {
     value: `${String(hour).padStart(2, "0")}:${minute}`,
-    label: formatTwelveHour(hour, minute),
+    label: formatTimeOfDay(hour, minute),
   };
 });

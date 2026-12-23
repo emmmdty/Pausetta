@@ -177,6 +177,8 @@ pub struct Settings {
     pub categories: Categories,
     pub quiet_hours: QuietHours,
     pub idle_pause: IdlePause,
+    /// Hold reminders while a full-screen app, presentation, or call is active.
+    pub avoid_interruptions: bool,
     pub launch_on_login: bool,
     pub sound_enabled: bool,
     pub pause: Option<PauseState>,
@@ -193,6 +195,7 @@ impl Default for Settings {
                 enabled: true,
                 minutes: 5,
             },
+            avoid_interruptions: true,
             launch_on_login: false,
             sound_enabled: false,
             pause: None,

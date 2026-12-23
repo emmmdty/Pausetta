@@ -3,10 +3,11 @@ import { flushPromises, mount } from "@vue/test-utils";
 import App from "../src/App.vue";
 import AboutView from "../src/views/AboutView.vue";
 import OnboardingView from "../src/views/OnboardingView.vue";
+import RecordsView from "../src/views/RecordsView.vue";
 import SettingsView from "../src/views/SettingsView.vue";
 import PauseMenu from "../src/components/PauseMenu.vue";
 import { invoke, listen, openUrl } from "./setup.js";
-import { makeSettings, useFreshApp } from "./helpers.js";
+import { makeRecords, makeSettings, useFreshApp } from "./helpers.js";
 import { useSettingsStore } from "../src/stores/settings.js";
 
 useFreshApp();
@@ -18,16 +19,24 @@ afterEach(() => {
 /** Mounts App and hands back the `show-screen` / `settings-changed` handlers Rust would call. */
 async function mountApp() {
   const handlers = {};
-  const stopListening = [vi.fn(), vi.fn()];
-  let listenCount = 0;
+  const stops = [];
   listen.mockImplementation((event, handler) => {
     handlers[event] = handler;
-    return Promise.resolve(stopListening[listenCount++]);
+    const stop = vi.fn();
+    stops.push(stop);
+    return Promise.resolve(stop);
   });
 
   const app = mount(App);
   await flushPromises();
-  return { app, handlers, stopListening };
+  return { app, handlers, stopListening: stops };
+}
+
+/** Answers get_records with a records overview and every other command with settings. */
+function mockSettingsAndRecords(records = makeRecords()) {
+  invoke.mockImplementation((command) =>
+    command === "get_records" ? Promise.resolve(records) : Promise.resolve(makeSettings()),
+  );
 }
 
 describe("App screens", () => {
@@ -61,6 +70,36 @@ describe("App screens", () => {
 
     await app.find(".back-button").trigger("click");
     expect(app.findComponent(SettingsView).exists()).toBe(true);
+  });
+
+  it("opens Records when Rust injected the records screen", async () => {
+    window.__PAUSETTA_SCREEN__ = "records";
+    mockSettingsAndRecords();
+    const { app } = await mountApp();
+
+    expect(app.findComponent(RecordsView).exists()).toBe(true);
+    expect(app.find(".back-button").exists()).toBe(true);
+    expect(invoke).toHaveBeenCalledWith("get_records");
+  });
+
+  it("navigates from Records back to Settings", async () => {
+    window.__PAUSETTA_SCREEN__ = "records";
+    mockSettingsAndRecords();
+    const { app } = await mountApp();
+
+    await app.find(".back-button").trigger("click");
+
+    expect(app.findComponent(SettingsView).exists()).toBe(true);
+  });
+
+  it("switches to Records when Rust sends show-screen for it", async () => {
+    mockSettingsAndRecords();
+    const { app, handlers } = await mountApp();
+
+    handlers["show-screen"]({ payload: "records" });
+    await flushPromises();
+
+    expect(app.findComponent(RecordsView).exists()).toBe(true);
   });
 
   // An already-open window is told which screen to show with an event instead.

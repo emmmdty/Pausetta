@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use chrono::{DateTime, NaiveTime, Utc};
 use rusqlite::{params, Connection};
@@ -40,8 +41,10 @@ const SCHEMA: &str = "
 /// silently swallowed. Databases from before this tracking existed are already at
 /// user_version 0 but may already have migration 0's column, so that one migration alone
 /// is skipped when the column exists; every other error still propagates.
-const MIGRATIONS: [&str; 1] =
-    ["ALTER TABLE app_settings ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 0"];
+const MIGRATIONS: [&str; 2] = [
+    "ALTER TABLE app_settings ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE app_settings ADD COLUMN avoid_interruptions INTEGER NOT NULL DEFAULT 1",
+];
 
 pub struct SqliteSettingsRepository {
     connection: Mutex<Connection>,
@@ -58,6 +61,9 @@ impl SqliteSettingsRepository {
     }
 
     fn initialize(connection: Connection) -> Result<Self, SettingsError> {
+        // The records repository writes to the same file through its own connection.
+        // Waiting briefly beats failing with SQLITE_BUSY if both write in the same instant.
+        connection.busy_timeout(Duration::from_secs(2))?;
         connection.execute_batch(SCHEMA)?;
         run_migrations(&connection)?;
         let repository = Self {
@@ -94,7 +100,7 @@ impl SettingsRepository for SqliteSettingsRepository {
         let mut settings = connection.query_row(
             "SELECT quiet_enabled, quiet_start, quiet_end, idle_pause_enabled, idle_minutes,
                     launch_on_login, sound_enabled, pause_kind, paused_until,
-                    onboarding_completed
+                    onboarding_completed, avoid_interruptions
              FROM app_settings WHERE id = 1",
             [],
             |row| {
@@ -109,6 +115,7 @@ impl SettingsRepository for SqliteSettingsRepository {
                         enabled: row.get(3)?,
                         minutes: row.get(4)?,
                     },
+                    avoid_interruptions: row.get(10)?,
                     launch_on_login: row.get(5)?,
                     sound_enabled: row.get(6)?,
                     pause: read_pause(row.get(7)?, row.get(8)?),
@@ -145,8 +152,8 @@ impl SettingsRepository for SqliteSettingsRepository {
             "INSERT OR REPLACE INTO app_settings
                 (id, quiet_enabled, quiet_start, quiet_end, idle_pause_enabled, idle_minutes,
                  launch_on_login, sound_enabled, pause_kind, paused_until,
-                 onboarding_completed)
-             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 onboarding_completed, avoid_interruptions)
+             VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 settings.quiet_hours.enabled,
                 format_time_of_day(&settings.quiet_hours.start),
@@ -161,6 +168,7 @@ impl SettingsRepository for SqliteSettingsRepository {
                     .as_ref()
                     .map(|pause| pause.until.to_rfc3339()),
                 settings.onboarding_completed,
+                settings.avoid_interruptions,
             ],
         )?;
 
@@ -282,5 +290,50 @@ mod tests {
         repository.save(&settings).unwrap();
 
         assert_eq!(repository.load().unwrap(), settings);
+    }
+
+    #[test]
+    fn avoid_interruptions_round_trips_through_the_database() {
+        let repository = SqliteSettingsRepository::open_in_memory().unwrap();
+        let settings = Settings {
+            avoid_interruptions: false,
+            ..Settings::default()
+        };
+        repository.save(&settings).unwrap();
+
+        assert!(!repository.load().unwrap().avoid_interruptions);
+    }
+
+    /// A database from before this column existed: settings already saved, user_version at 1.
+    #[test]
+    fn migrates_a_version_one_database_with_avoid_interruptions_on() {
+        let connection = Connection::open_in_memory().unwrap();
+        connection.execute_batch(SCHEMA).unwrap();
+        connection
+            .execute(
+                "ALTER TABLE app_settings ADD COLUMN onboarding_completed INTEGER NOT NULL DEFAULT 0",
+                [],
+            )
+            .unwrap();
+        connection
+            .execute("INSERT INTO app_settings (id, quiet_enabled, quiet_start, quiet_end, idle_pause_enabled, idle_minutes, launch_on_login, sound_enabled, onboarding_completed) VALUES (1, 1, '22:00', '08:00', 1, 5, 0, 0, 1)", [])
+            .unwrap();
+        connection.execute("PRAGMA user_version = 1", []).unwrap();
+
+        run_migrations(&connection).unwrap();
+
+        let repository = SqliteSettingsRepository {
+            connection: Mutex::new(connection),
+        };
+        let loaded = repository.load().unwrap();
+        assert!(loaded.avoid_interruptions);
+        assert!(loaded.onboarding_completed);
+        assert_eq!(
+            repository
+                .lock()
+                .query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))
+                .unwrap(),
+            MIGRATIONS.len() as u32
+        );
     }
 }

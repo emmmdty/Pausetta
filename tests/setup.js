@@ -6,6 +6,7 @@ window.__PAUSETTA_OPTIONS__ = {
   idleMinutes: [3, 5, 10, 15, 30],
   snoozeMinutes: 10,
 };
+window.__PAUSETTA_LOCALE__ = "en";
 
 // One mock per Tauri module the frontend imports. Tests import these same fns to
 // stub responses and assert calls — there is no Tauri runtime under jsdom.

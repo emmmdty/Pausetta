@@ -4,13 +4,17 @@ import SettingRow from "../components/SettingRow.vue";
 import SelectField from "../components/SelectField.vue";
 import ToggleSwitch from "../components/ToggleSwitch.vue";
 import { CATEGORIES, HALF_HOUR_TIME_OPTIONS, IDLE_OPTIONS } from "../constants/categories.js";
+import { useI18n } from "../i18n/index.js";
 import { useSettingModel } from "../stores/settings.js";
+
+const { t } = useI18n();
 
 const isQuietHoursEnabled = useSettingModel("quietHours.enabled");
 const quietHoursStart = useSettingModel("quietHours.start");
 const quietHoursEnd = useSettingModel("quietHours.end");
 const isIdlePauseEnabled = useSettingModel("idlePause.enabled");
 const idleMinutes = useSettingModel("idlePause.minutes");
+const isAvoidInterruptionsEnabled = useSettingModel("avoidInterruptions");
 const isLaunchOnLoginEnabled = useSettingModel("launchOnLogin");
 const isSoundEnabled = useSettingModel("soundEnabled");
 </script>
@@ -19,7 +23,7 @@ const isSoundEnabled = useSettingModel("soundEnabled");
   <div class="settings">
     <section>
       <h2 class="settings-section__label">
-        Reminders
+        {{ t("settings.reminders") }}
       </h2>
       <div class="settings-card">
         <CategoryRow
@@ -32,37 +36,37 @@ const isSoundEnabled = useSettingModel("soundEnabled");
 
     <section>
       <h2 class="settings-section__label">
-        General
+        {{ t("settings.general") }}
       </h2>
       <div class="settings-card">
         <SettingRow
-          title="Quiet hours"
-          description="Pause reminders automatically during these hours."
+          :title="t('settings.quietHours.title')"
+          :description="t('settings.quietHours.description')"
           :is-dimmed="!isQuietHoursEnabled"
         >
           <template #control>
             <ToggleSwitch
               v-model="isQuietHoursEnabled"
-              label="Quiet hours"
+              :label="t('settings.quietHours.title')"
             />
           </template>
           <div
             class="quiet-hours-range"
             :class="{ 'is-dimmed': !isQuietHoursEnabled }"
           >
-            <span class="range-label">From</span>
+            <span class="range-label">{{ t("settings.quietHours.from") }}</span>
             <SelectField
               v-model="quietHoursStart"
               :options="HALF_HOUR_TIME_OPTIONS"
-              label="Quiet hours start"
+              :label="t('settings.quietHours.startLabel')"
               :disabled="!isQuietHoursEnabled"
               is-compact
             />
-            <span class="range-label">to</span>
+            <span class="range-label">{{ t("settings.quietHours.to") }}</span>
             <SelectField
               v-model="quietHoursEnd"
               :options="HALF_HOUR_TIME_OPTIONS"
-              label="Quiet hours end"
+              :label="t('settings.quietHours.endLabel')"
               :disabled="!isQuietHoursEnabled"
               is-compact
             />
@@ -70,46 +74,58 @@ const isSoundEnabled = useSettingModel("soundEnabled");
         </SettingRow>
 
         <SettingRow
-          title="Auto-pause when idle"
-          description="Pauses reminders when you step away, after"
+          :title="t('settings.idlePause.title')"
+          :description="t('settings.idlePause.description')"
           :is-dimmed="!isIdlePauseEnabled"
         >
           <template #control>
             <ToggleSwitch
               v-model="isIdlePauseEnabled"
-              label="Auto-pause when idle"
+              :label="t('settings.idlePause.label')"
             />
           </template>
           <template #detail>
             <SelectField
               v-model="idleMinutes"
               :options="IDLE_OPTIONS"
-              label="Idle time before pausing"
+              :label="t('settings.idlePause.selectLabel')"
               :disabled="!isIdlePauseEnabled"
             />
           </template>
         </SettingRow>
 
         <SettingRow
-          title="Launch on login"
-          description="Start automatically when you sign in."
+          :title="t('settings.avoidInterruptions.title')"
+          :description="t('settings.avoidInterruptions.description')"
         >
           <template #control>
             <ToggleSwitch
-              v-model="isLaunchOnLoginEnabled"
-              label="Launch on login"
+              v-model="isAvoidInterruptionsEnabled"
+              :label="t('settings.avoidInterruptions.label')"
             />
           </template>
         </SettingRow>
 
         <SettingRow
-          title="Notification sound"
-          description="Play a sound when a reminder appears."
+          :title="t('settings.launchOnLogin.title')"
+          :description="t('settings.launchOnLogin.description')"
+        >
+          <template #control>
+            <ToggleSwitch
+              v-model="isLaunchOnLoginEnabled"
+              :label="t('settings.launchOnLogin.label')"
+            />
+          </template>
+        </SettingRow>
+
+        <SettingRow
+          :title="t('settings.sound.title')"
+          :description="t('settings.sound.description')"
         >
           <template #control>
             <ToggleSwitch
               v-model="isSoundEnabled"
-              label="Notification sound"
+              :label="t('settings.sound.label')"
             />
           </template>
         </SettingRow>

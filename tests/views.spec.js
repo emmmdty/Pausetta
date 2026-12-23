@@ -97,6 +97,7 @@ describe("SettingsView", () => {
   it.each([
     ["Quiet hours", { quietHours: { enabled: false, start: "22:00", end: "08:00" } }],
     ["Auto-pause when idle", { idlePause: { enabled: false, minutes: 5 } }],
+    ["Avoid interruptions", { avoidInterruptions: false }],
     ["Launch on login", { launchOnLogin: true }],
     ["Notification sound", { soundEnabled: true }],
   ])("persists the '%s' toggle", async (label, expectedChange) => {

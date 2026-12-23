@@ -21,6 +21,14 @@ stand up, and drink some water.
 > *Pausetta* is Italian for a short break, the diminutive of *pausa*. The `-etta` is the
 > whole pitch: something small that doesn't get in your way.
 
+> **Fork note:** this fork (`emmmdty/Pausetta`) builds on the upstream project
+> (`MasihTak/Pausetta`) and adds a local activity log with a Records view, one-tap water
+> counting (glasses, not millilitres), interruption avoidance for full-screen apps and
+> calls, and a Simplified Chinese interface (the UI and tray menu follow the system
+> language: Chinese locales get 简体中文, everything else English). See
+> [Records and one-tap logging](#records-and-one-tap-logging) and
+> [Behaviour](#behaviour).
+
 ## Contents
 
 - [Why I built Pausetta](#why-i-built-pausetta)
@@ -120,11 +128,12 @@ useful if you already know you should take breaks and simply don't.
 **No gamification.** No streaks, badges, points or scores. Streak mechanics punish you for a
 busy week, and they're one of the main reasons health apps get uninstalled.
 
-**No dashboard.** There's no main window and no stats screen. Pausetta is a background
-process, not an app you open.
+**A quiet log, not a dashboard.** Opening Records from the tray shows today's counts and the
+last seven days, kept in the same local SQLite file. There is no account, no cloud, no
+telemetry, and the app works offline.
 
-**Nothing leaves the machine.** No account, no cloud, no telemetry. Settings live in a local
-SQLite file and the app works offline.
+**Nothing leaves the machine.** No account, no cloud, no telemetry. Settings and the activity
+log live in a local SQLite file and the app works offline.
 
 **Reminders that survive real life.** The Rust scheduler works on timestamps rather than
 JavaScript countdowns, so sleep, hibernation and weeks of uptime don't quietly break it.
@@ -148,8 +157,28 @@ timer wearing four hats.
 
 Intervals are picked from 15 / 20 / 30 / 45 / 60 minutes.
 
+### Records and one-tap logging
+
+- **Every completed reminder counts.** The main button on a reminder card (Done, Drank a glass,
+  I'm up, Posture reset) logs one completion before closing the card. The × and the auto-dismiss
+  only close it, so an ignored reminder is never counted as done.
+- **Water is counted, not measured.** One tap on "Drank a glass" on the hydration card, the
+  tray's "Log a glass of water", or the Records view's "+1 glass" adds one glass. There is no
+  millilitre target to miss, and a glass can be logged at any time — the reminder is only a
+  fallback.
+- **Records from the tray.** "Records" opens today's counts and the last seven days, stored in
+  a local SQLite table and never sent anywhere.
+
 ### Behaviour
 
+- **Avoids interrupting.** While "Avoid interruptions" is on (the default), reminders are held
+  while a full-screen app, presentation, or call (microphone or camera in use) is active, and
+  the interval restarts once you're free. On Windows this uses the shell's notification state
+  and the privacy device registry; other platforms skip the check. Do Not Disturb / Focus
+  Assist is not detected yet.
+- **Follows your language.** English and Simplified Chinese. The interface, tray menu,
+  reminder cards, onboarding and Records all use Simplified Chinese when the system language
+  is Chinese, and English otherwise.
 - **Quiet hours.** A window where nothing fires at all. Defaults to 22:00–08:00.
 - **Idle auto-pause.** The countdown stops while you're away from the keyboard and restarts
   when you come back, so nothing fires the second you sit down.
@@ -356,13 +385,15 @@ since the frontend-only server has no Rust behind it. Both suites run on every p
 ## FAQ
 
 **Does Pausetta send any data anywhere?**
-No. There's no account, no sync, no telemetry and no network dependency. Settings live in a
-local SQLite file and the app works offline.
+No. There's no account, no sync, no telemetry and no network dependency. Settings and the
+activity log live in a local SQLite file and the app works offline.
 
 **Will it interrupt me during games, presentations or video calls?**
-It might. Pausetta doesn't detect fullscreen or Do Not Disturb yet, so a reminder can appear
-over a game or a call. Pause 1 hour and Pause today are one click away in the tray in the
-meantime.
+On Windows, not while "Avoid interruptions" is on (the default): reminders are held while a
+full-screen app, presentation, or call (microphone or camera in use) is active, and restart
+their interval once you're free. Do Not Disturb / Focus Assist is not detected yet, and the
+check is not implemented on macOS or Linux, so Pause 1 hour and Pause today stay one click away
+in the tray.
 
 **Why doesn't it use native OS notifications?**
 Reminders are drawn as a small custom window instead, which keeps the look and the timing the
@@ -370,9 +401,9 @@ same everywhere and keeps them working on Linux setups where the notification da
 inconsistent or missing.
 
 **Where's the main window?**
-There isn't one, on purpose. Pausetta boots to the tray with no dock or taskbar icon. Settings
-and About open from the tray menu and are created on first use, and closing Settings hides it
-rather than destroying it, so it reopens instantly.
+There isn't one, on purpose. Pausetta boots to the tray with no dock or taskbar icon. Records,
+Settings and About open from the tray menu and are created on first use; closing them hides the
+window rather than destroying it, so it reopens instantly.
 
 **Can I change the intervals?**
 Yes. Every category is independently toggleable with its own interval, picked from 15, 20, 30,
