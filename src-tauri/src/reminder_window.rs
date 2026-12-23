@@ -171,14 +171,9 @@ fn build_window(
     label: &str,
 ) -> tauri::Result<()> {
     // The frontend reads these globals to render the toast instead of the Settings UI.
-    // The anchor mirrors slot_position()'s own platform check below, so there is one
-    // source of truth for "which corner" instead of the frontend re-deriving it from
-    // navigator.userAgent.
-    let anchor = if cfg!(target_os = "macos") {
-        "top"
-    } else {
-        "bottom"
-    };
+    // Reminders always sit at the top-centre of the work area, so the card takes its
+    // top-anchored style (rounded corners, slides down from above the screen edge).
+    let anchor = "top";
     let locale = *app.state::<Locale>();
     let initialization_script = initialization_script(&[
         ("__PAUSETTA_REMINDER_CATEGORY__", json!(category.as_str())),
@@ -292,8 +287,10 @@ fn stack_offset(slot: usize, area_height: f64) -> (f64, f64) {
     )
 }
 
-/// Top-right on macOS (where system notifications appear), bottom-right elsewhere,
-/// kept inside the work area so the menu bar or taskbar never covers it.
+/// Top-centre of the primary monitor's work area: below the menu bar or a top taskbar,
+/// so it is never covered, and away from the tray and the bottom of the screen where
+/// most work happens. Later toasts stack downward from there; only when the work area
+/// is too short does another column open, shifted left of the centre.
 fn slot_position(app: &AppHandle, slot: usize) -> tauri::Result<Option<LogicalPosition<f64>>> {
     let Some(monitor) = app.primary_monitor()? else {
         return Ok(None);
@@ -301,15 +298,21 @@ fn slot_position(app: &AppHandle, slot: usize) -> tauri::Result<Option<LogicalPo
     let scale_factor = monitor.scale_factor();
     let area_position: LogicalPosition<f64> = monitor.work_area().position.to_logical(scale_factor);
     let area_size: LogicalSize<f64> = monitor.work_area().size.to_logical(scale_factor);
-    let (offset_x, offset_y) = stack_offset(slot, area_size.height);
+    Ok(Some(toast_position(area_position, area_size, slot)))
+}
 
-    let x = area_position.x + area_size.width - WINDOW_WIDTH - offset_x;
-    let y = if cfg!(target_os = "macos") {
-        area_position.y + offset_y
-    } else {
-        area_position.y + area_size.height - WINDOW_HEIGHT - offset_y
-    };
-    Ok(Some(LogicalPosition::new(x, y)))
+/// The window's top-left corner for a toast in `slot`, in logical pixels relative to the
+/// monitor's work-area origin. The card is narrower than its window (the transparent
+/// margins hold the glow), so the window is centred and the CSS padding does the rest.
+fn toast_position(
+    area_position: LogicalPosition<f64>,
+    area_size: LogicalSize<f64>,
+    slot: usize,
+) -> LogicalPosition<f64> {
+    let (offset_x, offset_y) = stack_offset(slot, area_size.height);
+    let x = area_position.x + (area_size.width - WINDOW_WIDTH) / 2.0 - offset_x;
+    let y = area_position.y + offset_y;
+    LogicalPosition::new(x, y)
 }
 
 #[cfg(test)]
@@ -326,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn a_short_screen_starts_a_second_column_instead_of_running_off_the_top() {
+    fn a_short_screen_starts_a_second_column_instead_of_running_off_the_screen() {
         // 1080p at Windows' default 150% scaling leaves room for two rows.
         let short_screen = 680.0;
 
@@ -341,6 +344,30 @@ mod tests {
     #[test]
     fn a_screen_shorter_than_one_toast_still_gets_a_row() {
         assert_eq!(stack_offset(1, 200.0), (STACK_OFFSET_X, 0.0));
+    }
+
+    #[test]
+    fn the_first_toast_is_centred_at_the_top_of_the_work_area() {
+        let work_area = LogicalPosition::new(0.0, 0.0);
+        let work_size = LogicalSize::new(2560.0, 1392.0);
+
+        let position = toast_position(work_area, work_size, 0);
+
+        assert_eq!(position.x, (2560.0 - WINDOW_WIDTH) / 2.0);
+        assert_eq!(position.y, 0.0);
+    }
+
+    #[test]
+    fn later_toasts_stack_downwards_from_the_top_centre() {
+        let work_area = LogicalPosition::new(1920.0, 40.0);
+        let work_size = LogicalSize::new(1920.0, 1040.0);
+
+        let first = toast_position(work_area, work_size, 0);
+        let second = toast_position(work_area, work_size, 1);
+
+        assert_eq!(second.x, first.x);
+        assert_eq!(first.y, 40.0);
+        assert_eq!(second.y, 40.0 + STACK_OFFSET_Y);
     }
 
     fn built_toast(label: &str) -> Option<Toast> {

@@ -191,7 +191,8 @@ function complete() {
 
   &.is-top {
     align-items: flex-start;
-    padding: 12px 28px 36px;
+    justify-content: center;
+    padding: 24px 28px 36px;
   }
 }
 

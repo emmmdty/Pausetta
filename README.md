@@ -176,6 +176,8 @@ Intervals are picked from 15 / 20 / 30 / 45 / 60 minutes.
   the interval restarts once you're free. On Windows this uses the shell's notification state
   and the privacy device registry; other platforms skip the check. Do Not Disturb / Focus
   Assist is not detected yet.
+- **Top-centre reminder card.** Reminders appear at the top-centre of the primary screen's
+  work area, below the menu bar or a top taskbar. Later cards stack downward.
 - **Follows your language.** English and Simplified Chinese. The interface, tray menu,
   reminder cards, onboarding and Records all use Simplified Chinese when the system language
   is Chinese, and English otherwise.
